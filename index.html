@@ -414,6 +414,9 @@ const D={
 'Aam entry fee Rs':['عام داخلہ فیس روپے','Default entry fee Rs'],
 'Purana hisaab: kis mahine tak collection ada hai (khali = koi nahi)':['پرانا حساب: کس مہینے تک کلیکشن ادا ہے (خالی = کوئی نہیں)','Old record: paid up to month (empty = none)'],
 'Entry fee ada hai':['داخلہ فیس ادا ہے','Entry fee paid'],
+// v9
+'Ab tak wajib':['اب تک واجب','Due so far'],'Purana ada':['پرانا ادا','Already paid'],'Baqi bachega':['باقی بچے گا','Will remain due'],
+'Kul raqam':['کل رقم','Total amount'],'Member nahi mila':['ممبر نہیں ملا','Member not found'],
 // Excel
 'Khulasa':['خلاصہ','Summary'],'Shuru ka balance':['شروع کا بیلنس','Opening balance'],'Loan wapsi':['قرض واپسی','Loan returns'],
 'Kul aamdani':['کل آمدنی','Total income'],'Kul kharch':['کل خرچ','Total expense'],'Is muddat ki bachat':['اس مدت کی بچت','Net for period'],
@@ -526,6 +529,13 @@ function printHTML(html){let p=document.getElementById('printArea');if(!p){p=doc
 function waNum(p){p=String(p||'').replace(/\D/g,'');if(p.startsWith('0'))p='92'+p.slice(1);return p}
 function wa(phone,msg){window.open('https://wa.me/'+waNum(phone)+'?text='+encodeURIComponent(msg),'_blank')}
 function memName(id){const m=get(id);return m?m.name:'-'}
+const memLbl=m=>(m.no?m.no+' - ':'')+m.name+(m.phone?' - '+m.phone:'');
+function memPick(sel,onch,emptyOk){const m=sel?get(sel):null;return `<input id="f_mq" list="memDL" autocomplete="off" placeholder="🔍 ${L('Naam, phone ya number se dhoondein')}" value="${m?esc(memLbl(m)):''}" oninput="pickMem(this,'${onch||''}')" onfocus="this.select()" onblur="const m=get($('#f_member').value);if(m)this.value=memLbl(m)">
+  <datalist id="memDL">${list('member').filter(x=>x.active!==false||x.id===sel).sort((a,b)=>(+a.no||1e9)-(+b.no||1e9)||a.name.localeCompare(b.name)).map(x=>`<option value="${esc(memLbl(x))}"></option>`).join('')}</datalist>
+  <input type="hidden" id="f_member" value="${sel||''}">`}
+function pickMem(el,onch){const v=el.value.trim().toLowerCase();let m=list('member').find(x=>memLbl(x).toLowerCase()===v);
+  if(!m&&v){const c=list('member').filter(x=>memLbl(x).toLowerCase().includes(v));if(c.length===1)m=c[0]}
+  const h=$('#f_member'),old=h.value;h.value=m?m.id:'';if(onch&&h.value!==old)new Function(onch)()}
 function memberOpts(sel){return list('member').sort((a,b)=>a.name.localeCompare(b.name)).map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.no?m.no+' - ':'')}${esc(m.name)}</option>`).join('')}
 function openM(html){$('#sheet').innerHTML=html;$('#modal').classList.add('on')}
 function closeM(){$('#modal').classList.remove('on')}
@@ -538,7 +548,7 @@ const MSG={
    return LANG==='ur'?`السلام علیکم ${m.name} صاحب،\n${s.name} کی طرف سے یاد دہانی:\nآپ کا چندہ باقی ہے: ${lst}\nکل: ${tot}\nمہربانی فرما کر جلد جمع کروا دیں۔ جزاک اللہ`
    :LANG==='en'?`Assalam o Alaikum ${m.name},\nReminder from ${s.name}:\nYour contribution is pending: ${lst}\nTotal: ${tot}\nKindly pay at your earliest. JazakAllah`
    :`Assalam o Alaikum ${m.name} sahab,\n${s.name} ki taraf se yaad-dihani:\nAap ka collection baqi hai: ${lst}\nKul: ${tot}\nMehrbani farma kar jald jama karwa dein. JazakAllah`},
- receipt:(m,months,b,n,s)=>{const mo=months.map(mLabel).join(', ')+(b.entry?' + '+L('Entry fee')+' '+rs(b.entry):'')+(b.rno?'\n'+L('Raseed No.')+' #'+String(b.rno).padStart(4,'0'):''),am=rs(b.amount*n+(b.entry||0))+' ('+(b.method==='online'?L('Online'):L('Cash'))+')',tx=b.txn?'\nTxn ID: '+b.txn:'';
+ receipt:(m,months,b,n,s)=>{const mo=months.map(mLabel).join(', ')+(b.entry?' + '+L('Entry fee')+' '+rs(b.entry):'')+(b.rno?'\n'+L('Raseed No.')+' #'+String(b.rno).padStart(4,'0'):''),am=rs((b.total!==undefined?b.total:b.amount*n)+(b.entry||0))+' ('+(b.method==='online'?L('Online'):L('Cash'))+')',tx=b.txn?'\nTxn ID: '+b.txn:'';
    return LANG==='ur'?`السلام علیکم ${m.name} صاحب،\n${s.name}\n✅ چندہ وصول ہوا\nمہینہ: ${mo}\nرقم: ${am}${tx}\nتاریخ: ${fd(b.date)}\nجزاک اللہ`
    :LANG==='en'?`Assalam o Alaikum ${m.name},\n${s.name}\n✅ Payment received\nMonth: ${mo}\nAmount: ${am}${tx}\nDate: ${fd(b.date)}\nJazakAllah`
    :`Assalam o Alaikum ${m.name} sahab,\n${s.name}\n✅ Collection wusool hua\nMahina: ${mo}\nRaqam: ${am}${tx}\nTareekh: ${fd(b.date)}\nJazakAllah`},
@@ -717,7 +727,7 @@ V.members=()=>{
 function memberForm(id){
   const m=id?get(id):{amount:S().defAmount,joined:today(),active:true,no:(Math.max(0,...list('member').map(x=>+x.no||0))+1)};
   openM(`<h3>${id?L('Member badlein'):L('Naya member')}</h3>
-  <div class="row"><div><label>${L('Member No.')}</label><input id="f_no" value="${esc(m.no||'')}"></div><div><label>${L('Mahana chanda (Rs)')}</label><input id="f_amount" type="number" value="${esc(m.amount)}"></div></div>
+  <div class="row"><div><label>${L('Member No.')}</label><input id="f_no" value="${esc(m.no||'')}"></div><div><label>${L('Mahana chanda (Rs)')}</label><input id="f_amount" type="number" value="${esc(m.amount)}" oninput="bfCalc()"></div></div>
   ${id?`<label>${L('Nayi raqam kis mahine se')}</label><input id="f_rfrom" type="month" value="${ym()}">`:''}
   ${(m.rates||[]).length>1?`<div style="font-size:12px;color:var(--mut);margin-bottom:8px">${L('Chande ki tareekh-war raqam')}: ${m.rates.map(r=>mLabel(r.from)+' '+rs(r.amount)).join(' → ')}</div>`:''}
   <label>${L('Naam *')}</label><input id="f_name" value="${esc(m.name||'')}">
@@ -741,10 +751,12 @@ function memberForm(id){
   <button class="full" onclick="saveMember('${id||''}')">${L('Save')}</button>
   ${id?`<button class="full red" onclick="if(confirm(L('Member delete karein?'))){del('${id}');closeM();go('members')}">${L('Delete')}</button>`:''}
   <button class="full sec" onclick="closeM()">${L('Wapas')}</button>`);
+  bfCalc();
 }
-function bfCalc(){const t=document.getElementById('bfTot');if(!t)return;const a=+val('f_amount')||S().defAmount,e=$('#f_epaid').checked?(+val('f_entry')||0):0,pt=val('f_paidto'),j=ym(val('f_joined')||today());
-  let n=0;if(pt){let mm=j;while(mm<=pt&&n<600){n++;mm=addM(mm,1)}}
-  t.textContent=(e||n)?`${L('Kul')}: ${e?rs(e)+' + ':''}${rs(a)} × ${n} = ${rs(e+a*n)}`:''}
+function bfCalc(){const t=document.getElementById('bfTot');if(!t)return;const a=+val('f_amount')||S().defAmount,ef=+val('f_entry')||0,e=$('#f_epaid').checked?ef:0,pt=val('f_paidto'),j=ym(val('f_joined')||today());
+  const cnt=(to)=>{let n=0,mm=j;while(mm<=to&&n<600){n++;mm=addM(mm,1)}return n};
+  const nw=cnt(ym()),np=pt?cnt(pt):0,wajib=ef+a*nw,ada=e+a*np;
+  t.innerHTML=`${L('Ab tak wajib')}: ${ef?rs(ef)+' + ':''}${rs(a)} × ${nw} = <span class="amt-r">${rs(wajib)}</span>`+((e||np)?`<br>${L('Purana ada')}: ${e?rs(e)+' + ':''}${rs(a)} × ${np} = <span class="amt-g">${rs(ada)}</span><br>${L('Baqi bachega')}: <span class="amt-r">${rs(Math.max(0,wajib-ada))}</span>`:'')}
 async function saveMember(id){
   if(!val('f_name'))return alert(L('Naam likhein'));
   const fam=readFam(),s=S(),old=id?get(id):{},fe=document.getElementById('f_family');
@@ -844,11 +856,12 @@ function payForm(id,mem,month){
   const p=id?get(id):{member:mem||'',date:today(),month:month||ym(),method:'cash'};
   const m=p.member?get(p.member):null;
   openM(`<h3>${id?L('Chanda badlein'):L('Chanda jama karein')}</h3>
-  <label>${L('Member *')}</label><select id="f_member" onchange="payAmt()"><option value="">${L('-- chunein --')}</option>${memberOpts(p.member)}</select>
+  <label>${L('Member *')}</label>${memPick(p.member,'payAmt()')}<div id="payInfo" style="font-size:13px;color:var(--mut);margin:-4px 0 8px"></div>
   <div class="row"><div><label>${L('Kis mahine ka')}</label><input id="f_month" type="month" value="${p.month}"></div>
-  ${id?'':`<div><label>${L('Kitne mahine')}</label><select id="f_count">${[1,2,3,4,5,6,12].map(n=>`<option>${n}</option>`).join('')}</select></div>`}</div>
-  <label>${L('Raqam (har mahine ki) Rs')}</label><input id="f_amount" type="number" value="${esc(p.amount||(m?m.amount:S().defAmount))}">
-  ${id?'':`<div id="efBox" style="display:none" class="card"><div class="chk"><input type="checkbox" id="f_ef" checked><label for="f_ef">${L('Entry fee bhi jama karein')}</label></div><input id="f_efamt" type="number"></div>`}
+  ${id?'':`<div><label>${L('Kitne mahine')}</label><input id="f_count" type="number" min="1" max="120" value="1" oninput="payTot()"></div>`}</div>
+  <label>${L('Raqam (har mahine ki) Rs')}</label><input id="f_amount" type="number" value="${esc(p.amount||(m?m.amount:S().defAmount))}" oninput="this.dataset.auto='';payTot()">
+  ${id?'':`<div id="efBox" style="display:none" class="card"><div class="chk"><input type="checkbox" id="f_ef" checked onchange="payTot()"><label for="f_ef">${L('Entry fee bhi jama karein')}</label></div><input id="f_efamt" type="number" oninput="payTot()"></div>
+  <div class="card" style="background:var(--gl)"><b>${L('Kul raqam')}: <span id="payTot"></span></b></div>`}
   <label>${L('Tareekh')}</label><input id="f_date" type="date" value="${p.date}">
   <label>${L('Tareeqa')}</label><select id="f_method" onchange="$('#txnBox').style.display=this.value==='online'?'block':'none'">
    <option value="cash" ${p.method!=='online'?'selected':''}>${L('Cash')}</option><option value="online" ${p.method==='online'?'selected':''}>${L('Online (Easypaisa / JazzCash / Bank)')}</option></select>
@@ -862,15 +875,24 @@ function payForm(id,mem,month){
   <button class="full sec" onclick="closeM()">${L('Wapas')}</button>`);
   if(!id&&p.member)payAmt();
 }
-function payAmt(){const m=get(val('f_member'));if(!m)return;const eb=document.getElementById('efBox');if(eb){const el=entryLeft(m);eb.style.display=el?'block':'none';$('#f_efamt').value=el}const ar=memberArrears(m);if(ar.length)$('#f_month').value=ar[0].month;$('#f_amount').value=amtFor(m,val('f_month'));
+function payMonths(){const fc=document.getElementById('f_count'),n=fc?Math.max(1,+fc.value||1):1,m=get(val('f_member')),auto=$('#f_amount').dataset.auto==='1';
+  return Array.from({length:n},(_,i)=>{const mm=addM(val('f_month'),i);return {mm,amt:auto&&m?amtFor(m,mm):(+val('f_amount')||0)}})}
+function payTot(){const t=document.getElementById('payTot');if(!t)return;const ms=payMonths(),eb=document.getElementById('efBox');
+  const e=eb&&eb.style.display!=='none'&&$('#f_ef').checked?(+val('f_efamt')||0):0,sum=ms.reduce((a,x)=>a+x.amt,0),same=ms.every(x=>x.amt===ms[0].amt);
+  t.textContent=(e?rs(e)+' + ':'')+(same?rs(ms[0].amt)+' × '+ms.length:ms.map(x=>x.amt).join('+'))+' = '+rs(e+sum)}
+function payAmt(){const m=get(val('f_member'));if(!m)return;const eb=document.getElementById('efBox');if(eb){const el=entryLeft(m);eb.style.display=el?'block':'none';$('#f_efamt').value=el}const ar=memberArrears(m);if(ar.length)$('#f_month').value=ar[0].month;$('#f_amount').value=amtFor(m,val('f_month'));$('#f_amount').dataset.auto='1';
+  const fc=document.getElementById('f_count');if(fc)fc.value=Math.max(1,ar.length);
+  const pi=document.getElementById('payInfo');if(pi)pi.innerHTML=ar.length||entryLeft(m)?`${L('Baqaya')}: <b class=amt-r>${rs(totalDue(m))}</b>${ar.length?' · '+mLabel(ar[0].month)+(ar.length>1?' – '+mLabel(ar[ar.length-1].month):''):''}`:'✅ '+L('Sab clear');
+  payTot();
   const fh=document.getElementById('fineHint');if(fh){const fi=fineInfo(m);fh.textContent=fi.due?'('+L('Jurmana baqi')+': '+rs(fi.due)+')':'';if(fi.due)$('#f_fine').value=fi.due}}
 async function savePay(id){
   const mem=val('f_member');if(!mem)return alert(L('Member chunein'));
   const fe=document.getElementById('f_fine'),fine=fe?(+fe.value||0):0;
-  const n=id?1:+val('f_count'),base={member:mem,amount:+val('f_amount')||0,date:val('f_date'),method:val('f_method'),txn:val('f_txn'),note:val('f_note'),coll:collVal(),t:Date.now()};
+  const n=id?1:(document.getElementById('f_count')?Math.max(1,+val('f_count')||1):1),base={member:mem,amount:+val('f_amount')||0,date:val('f_date'),method:val('f_method'),txn:val('f_txn'),note:val('f_note'),coll:collVal(),t:Date.now()};
   const months=[];const old=id?get(id):null;if(!id)base.rno=Math.max(0,...list('payment').map(p=>+p.rno||0))+1;else base.rno=old.rno;
   if(old&&old.type==='entry'){await save('payment',{...old,...base,fine,month:old.month,type:'entry'});closeM();toast(L('Chanda save ho gaya'));return go(CUR)}
-  for(let i=0;i<n;i++){const mm=addM(val('f_month'),i);months.push(mm);await save('payment',{...base,fine:i===0?fine:0,id:id||undefined,month:mm})}
+  const PM=id?[{mm:val('f_month'),amt:base.amount}]:payMonths();base.total=0;
+  for(let i=0;i<PM.length;i++){const {mm,amt}=PM[i];months.push(mm);base.total+=amt;await save('payment',{...base,total:undefined,amount:amt,fine:i===0?fine:0,id:id||undefined,month:mm})}
   const efb=document.getElementById('efBox');if(!id&&efb&&efb.style.display!=='none'&&$('#f_ef').checked&&+val('f_efamt')){const mm0=get(mem);await save('payment',{...base,fine:0,amount:+val('f_efamt'),type:'entry',month:ym(mm0.joined||base.date)});base.entry=+val('f_efamt')}
   const m=get(mem);
   if($('#f_wa').checked&&m.phone)wa(m.phone,MSG.receipt(m,months,base,n,S()));
@@ -911,7 +933,7 @@ V.deaths=()=>{
 function deathForm(id){
   const d=id?get(id):{date:today(),c:{}};const c=d.c||{};
   openM(`<h3>${id?L('Wafat record'):L('Wafat darj karein')}</h3>
-  <label>${L('Member (jis ke ghar wafat hui) *')}</label><select id="f_member" onchange="whoOpts()"><option value="">${L('-- chunein --')}</option>${memberOpts(d.member)}</select>
+  <label>${L('Member (jis ke ghar wafat hui) *')}</label>${memPick(d.member,'whoOpts()')}
   ${id?'':`<label>${L('Kaun faut hua')}</label><select id="f_who" onchange="whoPick()"></select>`}
   <div class="chk"><input type="checkbox" id="f_acc" ${d.accident?'checked':''}><label for="f_acc">${L('Hadsati maut (accident) - intezar ki shart nahi')}</label></div>
   <label>${L('Marhoom ka naam *')}</label><input id="f_name" value="${esc(d.name||'')}">
@@ -987,7 +1009,7 @@ V.loans=()=>{
 function loanForm(id){
   const l=id?get(id):{date:today()};
   openM(`<h3>${id?L('Loan badlein'):L('Naya loan')}</h3>
-  <label>${L('Member')}</label><select id="f_member"><option value="">${L('-- member nahi (bahar ka banda) --')}</option>${memberOpts(l.member)}</select>
+  <label>${L('Member')} <small>(${L('-- member nahi (bahar ka banda) --').replace(/-- /,'').replace(/ --/,'')}: ${L('Agar member nahi to naam')})</small></label>${memPick(l.member)}
   <label>${L('Agar member nahi to naam')}</label><input id="f_person" value="${esc(l.person||'')}">
   <label>${L('Phone')}</label><input id="f_phone" value="${esc(l.phone||'')}">
   <div class="row"><div><label>${L('Raqam Rs *')}</label><input id="f_amount" type="number" value="${esc(l.amount||'')}"></div><div><label>${L('Mahana qist Rs')}</label><input id="f_inst" type="number" value="${esc(l.inst||'')}"></div></div>
@@ -1052,11 +1074,12 @@ V.officers=()=>{const os=list('officer').sort((a,b)=>(!!a.to-!!b.to)||POSTS.inde
 function offForm(id){const o=id?get(id):{from:today(),post:'Sadar'};
   openM(`<h3>${id?L('Badlein'):L('Naya uhdedar')}</h3>
   <label>${L('Uhda')}</label><select id="f_post">${POSTS.map(p=>`<option value="${p}" ${p===o.post?'selected':''}>${L(p)}</option>`).join('')}</select>
-  <label>${L('Member')}</label><select id="f_member" onchange="const m=get(this.value);if(m){$('#f_name').value=m.name;$('#f_phone').value=m.phone||''}"><option value="">-</option>${memberOpts(o.member)}</select>
+  <label>${L('Member')}</label>${memPick(o.member,'offPick()')}
   <label>${L('Naam *')}</label><input id="f_name" value="${esc(o.name||'')}"><label>${L('Phone')}</label><input id="f_phone" value="${esc(o.phone||'')}">
   <div class="row"><div><label>${L('Kab se')}</label><input id="f_from" type="date" value="${esc(o.from||'')}"></div><div><label>${L('Kab tak')}</label><input id="f_to" type="date" value="${esc(o.to||'')}"></div></div>
   <button class="full" onclick="saveOff('${id||''}')">${L('Save')}</button>
   ${id?`<button class="full red" onclick="if(confirm(L('Delete?'))){del('${id}');closeM();go('officers')}">${L('Delete')}</button>`:''}<button class="full sec" onclick="closeM()">${L('Wapas')}</button>`)}
+function offPick(){const m=get($('#f_member').value);if(m){$('#f_name').value=m.name;$('#f_phone').value=m.phone||''}}
 async function saveOff(id){if(!val('f_name'))return alert(L('Naam likhein'));await save('officer',{id:id||undefined,post:val('f_post'),member:val('f_member'),name:val('f_name'),phone:val('f_phone'),from:val('f_from'),to:val('f_to')});closeM();toast(L('Save ho gaya'));go('officers')}
 const offName=p=>(list('officer').find(o=>o.post===p&&!o.to)||{}).name||'';
 
