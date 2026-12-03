@@ -417,6 +417,9 @@ const D={
 // v9
 'Ab tak wajib':['اب تک واجب','Due so far'],'Purana ada':['پرانا ادا','Already paid'],'Baqi bachega':['باقی بچے گا','Will remain due'],
 'Kul raqam':['کل رقم','Total amount'],'Member nahi mila':['ممبر نہیں ملا','Member not found'],
+// v10
+'Is member ki saari entries bhi delete ho jayengi':['اس ممبر کی ساری انٹریز بھی حذف ہو جائیں گی','All entries of this member will also be deleted'],
+'Theek hai?':['ٹھیک ہے؟','OK?'],
 // Excel
 'Khulasa':['خلاصہ','Summary'],'Shuru ka balance':['شروع کا بیلنس','Opening balance'],'Loan wapsi':['قرض واپسی','Loan returns'],
 'Kul aamdani':['کل آمدنی','Total income'],'Kul kharch':['کل خرچ','Total expense'],'Is muddat ki bachat':['اس مدت کی بچت','Net for period'],
@@ -490,7 +493,7 @@ async function start(){
     const {data}=await sb.auth.getSession();
     if(!data.session){drawLogin();$('#login').style.display='block';return}
   }
-  await loadAll(); boot();
+  await loadAll(); await cleanOrphans(); boot();
 }
 async function doLogin(){
   const {error}=await sb.auth.signInWithPassword({email:lemail.value.trim(),password:lpass.value});
@@ -749,7 +752,7 @@ function memberForm(id){
   <label>${L('Purana hisaab: kis mahine tak collection ada hai (khali = koi nahi)')}</label><input id="f_paidto" type="month" oninput="bfCalc()"><b id="bfTot"></b></div>`}
   <div class="chk"><input type="checkbox" id="f_active" ${m.active!==false?'checked':''}><label for="f_active">${L('Member chalu hai (active)')}</label></div>
   <button class="full" onclick="saveMember('${id||''}')">${L('Save')}</button>
-  ${id?`<button class="full red" onclick="if(confirm(L('Member delete karein?'))){del('${id}');closeM();go('members')}">${L('Delete')}</button>`:''}
+  ${id?`<button class="full red" onclick="delMember('${id}')">${L('Delete')}</button>`:''}
   <button class="full sec" onclick="closeM()">${L('Wapas')}</button>`);
   bfCalc();
 }
@@ -757,6 +760,16 @@ function bfCalc(){const t=document.getElementById('bfTot');if(!t)return;const a=
   const cnt=(to)=>{let n=0,mm=j;while(mm<=to&&n<600){n++;mm=addM(mm,1)}return n};
   const nw=cnt(ym()),np=pt?cnt(pt):0,wajib=ef+a*nw,ada=e+a*np;
   t.innerHTML=`${L('Ab tak wajib')}: ${ef?rs(ef)+' + ':''}${rs(a)} × ${nw} = <span class="amt-r">${rs(wajib)}</span>`+((e||np)?`<br>${L('Purana ada')}: ${e?rs(e)+' + ':''}${rs(a)} × ${np} = <span class="amt-g">${rs(ada)}</span><br>${L('Baqi bachega')}: <span class="amt-r">${rs(Math.max(0,wajib-ada))}</span>`:'')}
+function memLinked(id){const lns=list('loan').filter(l=>l.member===id).map(l=>l.id);
+  return [...list('payment').filter(p=>p.member===id),...list('spay').filter(p=>p.member===id),...list('loan').filter(l=>l.member===id),
+    ...list('loanpay').filter(p=>lns.includes(p.loan)),...list('death').filter(d=>d.member===id),...list('expense').filter(e=>e.member===id)]}
+async function delMember(id){const m=get(id),ln=memLinked(id);
+  const col=ln.filter(x=>ROWS.find(r=>r.id===x.id&&(r.kind==='payment'||r.kind==='spay'))).reduce((a,x)=>a+(+x.amount||0)+(+x.fine||0),0);
+  if(!confirm(L('Member delete karein?')+'\n'+m.name+(ln.length?'\n\n'+L('Is member ki saari entries bhi delete ho jayengi')+` (${ln.length}${col?', '+L('Chanda')+' '+rs(col):''}). `+L('Theek hai?'):'')))return;
+  for(const x of ln)await del(x.id);await del(id);closeM();toast(L('Save ho gaya'));go('members')}
+async function cleanOrphans(){const ids=new Set(list('member').map(m=>m.id)),dids=new Set(list('death').map(d=>d.id)),lids=new Set(list('loan').map(l=>l.id));
+  const bad=ROWS.filter(r=>(r.kind==='payment'&&!ids.has(r.data.member))||(r.kind==='spay'&&(!ids.has(r.data.member)||!dids.has(r.data.death)))||(r.kind==='loanpay'&&!lids.has(r.data.loan)));
+  for(const r of bad)await del(r.id)}
 async function saveMember(id){
   if(!val('f_name'))return alert(L('Naam likhein'));
   const fam=readFam(),s=S(),old=id?get(id):{},fe=document.getElementById('f_family');
